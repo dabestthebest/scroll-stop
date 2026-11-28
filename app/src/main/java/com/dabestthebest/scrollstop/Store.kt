@@ -15,6 +15,9 @@ internal data class Totals(val scrolls: Int = 0, val millis: Long = 0)
 
 internal class Store(context: Context) {
     private val prefs = context.getSharedPreferences("scroll-stop", Context.MODE_PRIVATE)
+    var setupComplete: Boolean
+        get() = prefs.getBoolean("setup_complete", false)
+        set(value) { prefs.edit().putBoolean("setup_complete", value).apply() }
     var useScrollLimit: Boolean
         get() = prefs.getBoolean("scroll_on", true)
         set(value) { prefs.edit().putBoolean("scroll_on", value).apply() }

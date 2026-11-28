@@ -1,0 +1,38 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Build signed APK and run tests
+        env:
+          SCROLLSTOP_KEYSTORE_B64: ${{ secrets.SCROLLSTOP_KEYSTORE_B64 }}
+          SCROLLSTOP_STORE_PASSWORD: ${{ secrets.SCROLLSTOP_STORE_PASSWORD }}
+          SCROLLSTOP_KEY_PASSWORD: ${{ secrets.SCROLLSTOP_KEY_PASSWORD }}
+          SCROLLSTOP_KEY_ALIAS: ${{ secrets.SCROLLSTOP_KEY_ALIAS }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk ScrollStop.apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ScrollStop.apk --clobber
+          else
+            gh release create "$TAG" ScrollStop.apk --verify-tag --generate-notes --title "Scroll Stop $TAG"
+          fi
