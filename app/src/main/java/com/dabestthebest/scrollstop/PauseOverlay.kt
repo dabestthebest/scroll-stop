@@ -114,8 +114,7 @@ internal class PauseOverlay(
             isFocusable = true
             isClickable = true
             isLongClickable = true
-            setOnClickListener { if (context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
-                    .isTouchExplorationEnabled || !isInTouchMode) startHold(autoComplete = true) }
+            setOnClickListener { startHold(autoComplete = true) }
             setOnLongClickListener { startHold(autoComplete = true); true }
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
