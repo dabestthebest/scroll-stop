@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Scroll Stop</string>
+    <string name="service_description">Counts scroll events and time in selected apps, then shows a pause screen when you reach a limit. Does not read or upload screen content.</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#245744</item>
+        <item name="android:windowBackground">#F7F5ED</item>
+        <item name="android:statusBarColor">#F7F5ED</item>
+        <item name="android:navigationBarColor">#F7F5ED</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
