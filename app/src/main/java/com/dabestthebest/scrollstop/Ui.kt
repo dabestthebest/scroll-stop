@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.TypedValue
@@ -40,7 +41,11 @@ internal fun Context.text(
     text = value
     setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat())
     setTextColor(color)
-    typeface = Typeface.create(Typeface.create(family, Typeface.NORMAL), weight, false)
+    typeface = if (Build.VERSION.SDK_INT >= 28) {
+        Typeface.create(Typeface.create(family, Typeface.NORMAL), weight, false)
+    } else {
+        Typeface.create(family, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+    }
     includeFontPadding = false
 }
 
