@@ -3,9 +3,11 @@ package com.dabestthebest.scrollstop
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.TimePickerDialog
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -14,6 +16,9 @@ import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityManager
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -36,6 +41,9 @@ class MainActivity : Activity() {
     private lateinit var setupText: TextView
     private lateinit var settingsButton: TextView
     private lateinit var reminders: LinearLayout
+    private var setupStep: SetupStep? = null
+    private var returningFromAppInfo = false
+    private val setupBackCallback by lazy { OnBackInvokedCallback { showSetup(null) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,13 +71,62 @@ class MainActivity : Activity() {
         body = column().apply { setPadding(dp(22), dp(14), dp(22), dp(36)) }
         centered.addView(body, FrameLayout.LayoutParams(width, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         setContentView(frame)
-        buildScreen()
+        setupStep = if (savedInstanceState != null) {
+            savedInstanceState.getString("setup_step")?.let(SetupStep::valueOf)
+        } else if (!store.setupComplete) SetupStep.WELCOME else null
+        returningFromAppInfo = savedInstanceState?.getBoolean("app_info") == true
+        showCurrentScreen()
     }
 
     override fun onResume() {
         super.onResume()
-        refresh()
-        status.postDelayed({ if (!isFinishing) refresh() }, 700)
+        val step = setupStep
+        if (step != null) {
+            val next = step.onReturn(accessibilityEnabled(), returningFromAppInfo)
+            returningFromAppInfo = false
+            if (next != step) showSetup(next)
+        } else {
+            refresh()
+            status.postDelayed({ if (!isFinishing && setupStep == null) refresh() }, 700)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("setup_step", setupStep?.name)
+        outState.putBoolean("app_info", returningFromAppInfo)
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        if (setupStep.canReturnToDashboard(store.setupComplete)) showSetup(null)
+        else super.onBackPressed()
+    }
+
+    private fun showCurrentScreen() {
+        body.removeAllViews()
+        scroll.scrollTo(0, 0)
+        val step = setupStep
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (step.canReturnToDashboard(store.setupComplete)) {
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, setupBackCallback
+                )
+            } else {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(setupBackCallback)
+            }
+        }
+        if (step == null) {
+            buildScreen()
+            refresh()
+        } else {
+            setupScreen(step)
+        }
+    }
+
+    private fun showSetup(step: SetupStep?) {
+        setupStep = step
+        showCurrentScreen()
     }
 
     private fun buildScreen() = with(body) {
@@ -102,25 +159,39 @@ class MainActivity : Activity() {
         gap(25)
         header("01  /  PAUSE RULES", "When to pause", "Any enabled rule can trigger a pause.")
         gap(11)
-        val rules = card()
-        rules.addView(limitRow(
-            "Scroll limit", "scrolls", { store.scrollLimit }, { store.scrollLimit = it },
-            store.useScrollLimit, 500
-        ) { store.useScrollLimit = it })
-        rules.divider()
-        rules.addView(limitRow(
-            "Time limit", "min", { store.timeLimit }, { store.timeLimit = it },
-            store.useTimeLimit, 180
-        ) { store.useTimeLimit = it })
-        addView(rules)
+        addView(pauseRules())
 
         gap(25)
         header("02  /  APPS", "Where to pause", "Counts only in the apps you select.")
         gap(11)
-        val targets = card()
+        addView(targetApps())
+
+        gap(25)
+        header("03  /  DAILY REMINDERS", "A scheduled pause", "If you’re away when it’s due, it waits for your next visit that day.")
+        gap(11)
+        reminders = card()
+        addView(reminders)
+        renderReminders()
+        gap(17)
+        addView(text("Your counts stay on this device. Scroll Stop doesn’t read or store what you watch.", 12, Palette.muted))
+    }
+
+    private fun pauseRules() = card().apply {
+        addView(limitRow(
+            "Scroll limit", "scrolls", { store.scrollLimit }, { store.scrollLimit = it },
+            store.useScrollLimit, 500
+        ) { store.useScrollLimit = it })
+        divider()
+        addView(limitRow(
+            "Time limit", "min", { store.timeLimit }, { store.timeLimit = it },
+            store.useTimeLimit, 180
+        ) { store.useTimeLimit = it })
+    }
+
+    private fun targetApps() = card().apply {
         TARGETS.forEachIndexed { index, target ->
-            if (index > 0) targets.divider()
-            targets.addView(row().apply {
+            if (index > 0) divider()
+            addView(row().apply {
                 val badge = text(target.monogram, 11, Palette.forest, 700).apply {
                     gravity = Gravity.CENTER
                     background = shape(Palette.soft, 12)
@@ -138,16 +209,6 @@ class MainActivity : Activity() {
                 })
             })
         }
-        addView(targets)
-
-        gap(25)
-        header("03  /  DAILY REMINDERS", "A scheduled pause", "If you’re away when it’s due, it waits for your next visit that day.")
-        gap(11)
-        reminders = card()
-        addView(reminders)
-        renderReminders()
-        gap(17)
-        addView(text("Your counts stay on this device. Scroll Stop doesn’t read or store what you watch.", 12, Palette.muted))
     }
 
     private fun statsCard() = FrameLayout(this).apply {
@@ -183,6 +244,8 @@ class MainActivity : Activity() {
         gap(7)
         settingsButton = action("Enable Scroll Stop", Palette.soft, Palette.forest, ::openAccessibility)
         addView(settingsButton)
+        gap(6)
+        addView(action("Open setup guide", Palette.paper, Palette.forest) { showSetup(SetupStep.WELCOME) })
     }
 
     private fun refresh() {
@@ -197,6 +260,113 @@ class MainActivity : Activity() {
 
     private fun openAccessibility() {
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    private fun openAppInfo() {
+        returningFromAppInfo = true
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    }
+
+    private fun accessibilityEnabled(): Boolean {
+        val component = ComponentName(this, ScrollService::class.java)
+        return getSystemService(AccessibilityManager::class.java)
+            .getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { ComponentName.unflattenFromString(it.id) == component }
+    }
+
+    private fun setupScreen(step: SetupStep) = with(body) {
+        val steps = SetupStep.steps(Build.VERSION.SDK_INT >= 33)
+        val position = steps.indexOf(step)
+        addView(row().apply {
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_scroll_stop) },
+                LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+            addView(eyebrow("SCROLL STOP  /  SETUP", Palette.forest))
+        })
+        gap(23)
+        addView(row().apply {
+            addView(eyebrow("STEP ${position + 1} OF ${steps.size}"),
+                LinearLayout.LayoutParams(0, -2, 1f))
+            steps.forEachIndexed { i, _ ->
+                addView(View(context).apply {
+                    background = shape(if (i <= position) Palette.forest else Palette.soft, 20)
+                }, LinearLayout.LayoutParams(dp(if (i == position) 20 else 8), dp(8)).apply { marginStart = dp(6) })
+            }
+        })
+        gap(20)
+        when (step) {
+            SetupStep.WELCOME -> {
+                setupHeading("Make scrolling a choice.", "Set a limit for Instagram or YouTube. When it’s time to stop, hold a button to end the session.")
+                addView(card().apply {
+                    addView(eyebrow("PRIVATE BY DESIGN"))
+                    gap(6)
+                    addView(text("Scroll Stop counts swipes and time on this device. It doesn’t read what you watch.", 14, Palette.muted))
+                })
+                setupAction("Get started") {
+                    showSetup(SetupStep.afterWelcome(Build.VERSION.SDK_INT >= 33, accessibilityEnabled()))
+                }
+            }
+            SetupStep.RESTRICTED -> {
+                setupHeading("Allow restricted settings", "Android may require this extra step for apps downloaded outside a store.")
+                setupInstruction("1", "Open app info", "Use the button below to open Scroll Stop’s details.")
+                setupInstruction("2", "Tap the ⋮ menu", "Look in the top-right corner.")
+                setupInstruction("3", "Allow restricted settings", "Confirm if asked, then return to Scroll Stop.")
+                setupAction("Open app info", click = ::openAppInfo)
+                setupAction("Menu option missing? Continue", false) { showSetup(SetupStep.ACCESSIBILITY) }
+            }
+            SetupStep.ACCESSIBILITY -> {
+                setupHeading("Turn on Scroll Stop", "Accessibility lets Scroll Stop count swipes and put a pause screen over your feed.")
+                setupInstruction("1", "Find Scroll Stop", "Look under Downloaded apps or Installed apps in Accessibility settings.")
+                setupInstruction("2", "Turn it on and return", "We’ll move to the next step when you come back.")
+                setupAction("Open Accessibility settings", click = ::openAccessibility)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    setupAction("Android says “Restricted setting”?", false) { showSetup(SetupStep.RESTRICTED) }
+                }
+            }
+            SetupStep.LIMITS -> {
+                setupHeading("Choose where to pause", "Tap a number to edit a limit, or use the switches to turn a rule or app off.")
+                addView(pauseRules())
+                gap(10)
+                addView(targetApps())
+                setupAction("Continue") { showSetup(SetupStep.DONE) }
+            }
+            SetupStep.DONE -> {
+                setupHeading("You’re ready to pause.", "Try the finish gesture now, or head to your dashboard. You can change your limits anytime.")
+                setupAction("Practice the pause") {
+                    if (ScrollService.connected?.preview() != true) {
+                        Toast.makeText(this@MainActivity, "Scroll Stop is not connected yet. Try again in a moment.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                setupAction("Go to dashboard", false) {
+                    store.setupComplete = true
+                    showSetup(null)
+                }
+            }
+        }
+        if (step != SetupStep.DONE && step.canReturnToDashboard(store.setupComplete)) {
+            setupAction("Back to dashboard", false) { showSetup(null) }
+        }
+    }
+
+    private fun LinearLayout.setupHeading(title: String, detail: String) {
+        addView(text(title, 36, family = "serif"))
+        gap(9)
+        addView(text(detail, 16, Palette.muted).apply { setLineSpacing(dp(3).toFloat(), 1f) })
+        gap(18)
+    }
+
+    private fun LinearLayout.setupInstruction(number: String, title: String, detail: String) {
+        addView(card().apply {
+            addView(eyebrow("$number  /  ${title.uppercase()}"))
+            gap(5)
+            addView(text(detail, 14, Palette.muted))
+        })
+        gap(8)
+    }
+
+    private fun LinearLayout.setupAction(label: String, primary: Boolean = true, click: () -> Unit) {
+        gap(10)
+        addView(action(label, if (primary) Palette.forest else Palette.soft,
+            if (primary) Palette.white else Palette.forest, click), LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun LinearLayout.header(kicker: String, title: String, subtitle: String) {
