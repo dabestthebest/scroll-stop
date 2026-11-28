@@ -34,17 +34,26 @@ internal class Store(context: Context) {
         get() = prefs.getStringSet("alarms", emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
         set(value) {
             val edit = prefs.edit().putStringSet("alarms", value.map { it.toString() }.toSet())
-            if (value.isEmpty()) edit.remove("reminder_pending")
+            (alarms - value).forEach { edit.remove(reminderKey(it)) }
             edit.apply()
         }
-    var reminderPending: Boolean
-        get() = prefs.getString("reminder_pending", null) == LocalDate.now().toString()
-        set(value) {
-            val edit = prefs.edit()
-            if (value) edit.putString("reminder_pending", LocalDate.now().toString())
-            else edit.remove("reminder_pending")
-            edit.apply()
+    val reminderPending: Boolean
+        get() {
+            val today = LocalDate.now().toEpochDay()
+            return alarms.any { prefs.getLong(reminderKey(it), Long.MIN_VALUE) == today }
         }
+
+    fun queueReminder(occurrence: ReminderOccurrence) {
+        prefs.edit().putLong(reminderKey(occurrence.minute), occurrence.epochDay).apply()
+    }
+
+    fun clearPendingReminders() {
+        val edit = prefs.edit()
+        alarms.forEach { edit.remove(reminderKey(it)) }
+        edit.apply()
+    }
+
+    private fun reminderKey(minute: Int) = "reminder_pending:$minute"
 
     fun limits() = Limits(scrollLimit.takeIf { useScrollLimit }, timeLimit.takeIf { useTimeLimit })
 

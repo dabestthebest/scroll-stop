@@ -92,7 +92,7 @@ class ScrollService : AccessibilityService() {
         session.foreground(target, now)
         if (overlay != null) return
         val reason = session.reason(now, store.limits(), store.reminderPending) ?: return
-        if (openPause(reason) && reason == PauseReason.REMINDER) store.reminderPending = false
+        if (openPause(reason) && reason == PauseReason.REMINDER) store.clearPendingReminders()
     }
 
     internal fun checkReminder() = evaluate(SystemClock.elapsedRealtime())

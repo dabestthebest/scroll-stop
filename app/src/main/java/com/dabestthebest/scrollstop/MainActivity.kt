@@ -278,7 +278,7 @@ class MainActivity : Activity() {
                 addView(text(time, 15, weight = 600), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(action("Remove", Palette.paper, Palette.forest) {
                     store.alarms = store.alarms - minute
-                    ReminderReceiver.schedule(this@MainActivity, store)
+                    ReminderReceiver.cancelReminder(this@MainActivity, minute)
                     renderReminders()
                 }.apply { contentDescription = "Remove $time reminder" })
             })
@@ -288,9 +288,13 @@ class MainActivity : Activity() {
         addView(action("+ Add daily reminder", Palette.soft, Palette.forest) {
             val now = Calendar.getInstance()
             TimePickerDialog(this@MainActivity, { _, hour, minute ->
-                store.alarms = store.alarms + (hour * 60 + minute)
-                ReminderReceiver.schedule(this@MainActivity, store)
-                renderReminders()
+                val time = hour * 60 + minute
+                val existing = store.alarms
+                if (time !in existing) {
+                    store.alarms = existing + time
+                    ReminderReceiver.schedule(this@MainActivity, time)
+                    renderReminders()
+                }
             }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE),
                 DateFormat.is24HourFormat(this@MainActivity)).show()
         })
