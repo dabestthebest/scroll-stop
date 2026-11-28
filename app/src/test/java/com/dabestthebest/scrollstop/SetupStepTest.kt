@@ -2,6 +2,7 @@ package com.dabestthebest.scrollstop
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SetupStepTest {
@@ -21,5 +22,13 @@ class SetupStepTest {
         assertEquals(SetupStep.ACCESSIBILITY, SetupStep.ACCESSIBILITY.onReturn(false, true))
         assertEquals(SetupStep.LIMITS, SetupStep.ACCESSIBILITY.onReturn(true, false))
         assertEquals(SetupStep.LIMITS, SetupStep.afterWelcome(true, true))
+    }
+
+    @Test fun reopenedSetupCanReturnToDashboardFromEveryStep() {
+        SetupStep.entries.forEach { step ->
+            assertTrue(step.canReturnToDashboard(setupComplete = true))
+            assertFalse(step.canReturnToDashboard(setupComplete = false))
+        }
+        assertFalse(null.canReturnToDashboard(setupComplete = true))
     }
 }

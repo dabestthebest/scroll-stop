@@ -17,6 +17,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -41,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var reminders: LinearLayout
     private var setupStep: SetupStep? = null
     private var returningFromAppInfo = false
+    private val setupBackCallback by lazy { OnBackInvokedCallback { showSetup(null) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,10 +97,25 @@ class MainActivity : Activity() {
         outState.putBoolean("app_info", returningFromAppInfo)
     }
 
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onBackPressed() {
+        if (setupStep.canReturnToDashboard(store.setupComplete)) showSetup(null)
+        else super.onBackPressed()
+    }
+
     private fun showCurrentScreen() {
         body.removeAllViews()
         scroll.scrollTo(0, 0)
         val step = setupStep
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (step.canReturnToDashboard(store.setupComplete)) {
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, setupBackCallback
+                )
+            } else {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(setupBackCallback)
+            }
+        }
         if (step == null) {
             buildScreen()
             refresh()
@@ -286,7 +304,6 @@ class MainActivity : Activity() {
                 setupAction("Get started") {
                     showSetup(SetupStep.afterWelcome(Build.VERSION.SDK_INT >= 33, accessibilityEnabled()))
                 }
-                if (store.setupComplete) setupAction("Back to dashboard", false) { showSetup(null) }
             }
             SetupStep.RESTRICTED -> {
                 setupHeading("Allow restricted settings", "Android may require this extra step for apps downloaded outside a store.")
@@ -324,6 +341,9 @@ class MainActivity : Activity() {
                     showSetup(null)
                 }
             }
+        }
+        if (step != SetupStep.DONE && step.canReturnToDashboard(store.setupComplete)) {
+            setupAction("Back to dashboard", false) { showSetup(null) }
         }
     }
 

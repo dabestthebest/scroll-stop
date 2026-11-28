@@ -19,3 +19,5 @@ internal enum class SetupStep {
         }
     }
 }
+
+internal fun SetupStep?.canReturnToDashboard(setupComplete: Boolean) = this != null && setupComplete
