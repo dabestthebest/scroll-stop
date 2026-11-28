@@ -17,7 +17,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Build signed APK and run tests
         env:
           SCROLLSTOP_KEYSTORE_B64: ${{ secrets.SCROLLSTOP_KEYSTORE_B64 }}
